@@ -220,11 +220,9 @@ public class SessionManager {
 
             double alertThreshold    = this.pluginConfig.getAlertThreshold("combat");
             double notifyThreshold   = this.pluginConfig.getNotifyThreshold("combat");
-            double autoFlagThreshold = this.pluginConfig.getAutoFlagThreshold("combat");
             int maxVl                = this.pluginConfig.getMaxVl();
 
-            boolean isVlPoint   = (probability >= notifyThreshold);
-            boolean isAutoFlag  = (probability >= autoFlagThreshold);
+            boolean isVlPoint   = result.flagged && probability >= notifyThreshold;
             boolean shouldAlert = (probability >= alertThreshold);
 
             if (isVlPoint) {
@@ -236,9 +234,7 @@ public class SessionManager {
             int currentVl = session.getVl();
 
             String verdict;
-            if (isAutoFlag) {
-                verdict = "(" + this.plugin.getMessages().get("verdict.auto") + ")";
-            } else if (currentVl >= maxVl) {
+            if (result.flagged && currentVl >= maxVl) {
                 verdict = "(" + this.plugin.getMessages().get("verdict.vl") + ")";
             } else if (isVlPoint) {
                 verdict = "(" + this.plugin.getMessages().get("verdict.flag") + ")";
@@ -267,8 +263,8 @@ public class SessionManager {
                     notifySender.sendMessage(msg);
             }
 
-            if (isAutoFlag || currentVl >= maxVl) {
-                String reason = isAutoFlag ? "AUTO" : "VL";
+            if (result.flagged && currentVl >= maxVl) {
+                String reason = "VL";
                 List<Frame> framesCopy = new ArrayList<>(frames);
                 String platformFinal = platform;
                 executePunishment(playerName, reason, currentVl, framesCopy, platformFinal, probability);

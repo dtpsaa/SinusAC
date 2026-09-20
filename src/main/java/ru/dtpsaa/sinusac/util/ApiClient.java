@@ -316,6 +316,7 @@ public class ApiClient {
         body.put("frames", frames);
         body.put("server_id", this.serverId);
         body.put("player_id", playerName);
+        body.put("decision_version", 2);
         return body;
     }
 
@@ -329,7 +330,8 @@ public class ApiClient {
             return new AnalysisResult(
                     obj.get("probability").getAsDouble(),
                     obj.get("confidence").getAsDouble(),
-                    obj.get("flagged").getAsBoolean(),
+                    obj.has("decision_version") && obj.get("decision_version").getAsInt() == 2
+                            && obj.has("flagged") && obj.get("flagged").getAsBoolean(),
                     checkType, noModel, buffering);
         } catch (Exception e) {
             return null;
