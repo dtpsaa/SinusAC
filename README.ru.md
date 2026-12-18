@@ -9,6 +9,11 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21%2B-62b47a)](https://papermc.io/)
 [![License](https://img.shields.io/badge/license-source--available-22d3c5)](LICENSE)
 
+## Версия 1.2.1
+
+- Удалена проверка Bedrock Aim. Combat и Fly пропускают игроков, которых Floodgate определил как Bedrock.
+- Старый режим Fly только для Bedrock отключается при обновлении. Для проверки Java-игроков включите `fly-check` вручную.
+
 ## Версия 1.2.0
 
 - Все подкоманды `/sinusac` теперь собраны в одной реализации без отдельных пакетов и классов.

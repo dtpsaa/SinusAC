@@ -9,6 +9,11 @@ AI-powered anti-cheat for Minecraft Java servers. Combat and Fly telemetry is ev
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21%2B-62b47a)](https://papermc.io/)
 [![License](https://img.shields.io/badge/license-source--available-22d3c5)](LICENSE)
 
+## Version 1.2.1
+
+- Removed Bedrock Aim. Combat and Fly skip players identified by Floodgate.
+- Existing Bedrock-only Fly configurations migrate to disabled. Review `fly-check` before enabling Fly for Java players.
+
 ## Version 1.2.0
 
 - All `/sinusac` subcommands now use one command implementation instead of separate packages and classes.
