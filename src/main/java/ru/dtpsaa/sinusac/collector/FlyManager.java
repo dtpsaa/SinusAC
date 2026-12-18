@@ -129,8 +129,12 @@ public final class FlyManager implements Listener {
             return false;
         if (player.getAllowFlight() || player.isFlying())
             return false;
-        return !this.config.isFlyBedrockOnly()
-                || this.sessions.getPlatform(player.getUniqueId()).equals("bedrock");
+        return eligible(player);
+    }
+
+    private boolean eligible(Player player) {
+        return !this.stopping && this.config.isFlyCheckEnabled()
+                && "java".equals(this.sessions.getPlatform(player.getUniqueId()));
     }
 
     private FlySnapshot snapshot(Player player) {
@@ -220,7 +224,7 @@ public final class FlyManager implements Listener {
         if (!result.flagged)
             return;
         Player player = this.plugin.getServer().getPlayer(uuid);
-        if (player == null || !player.isOnline())
+        if (player == null || !player.isOnline() || !eligible(player))
             return;
 
         int displayVl = this.config.getFlyMinVl();
@@ -299,12 +303,13 @@ public final class FlyManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        this.grace.add(event.getPlayer().getUniqueId());
+        if (eligible(event.getPlayer())) this.grace.add(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        if (!this.config.isFlyCheckEnabled()) return;
         long now = System.currentTimeMillis();
         if (this.speedLockUntil.getOrDefault(uuid, 0L) < now) {
             this.speedLockUntil.remove(uuid);
@@ -332,28 +337,29 @@ public final class FlyManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onVelocity(PlayerVelocityEvent event) {
-        this.grace.add(event.getPlayer().getUniqueId());
+        if (eligible(event.getPlayer())) this.grace.add(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player)
+        if (event.getEntity() instanceof Player player && eligible(player))
             this.grace.add(player.getUniqueId());
     }
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
-        resetLocal(event.getPlayer().getUniqueId(), true);
+        if (eligible(event.getPlayer())) resetLocal(event.getPlayer().getUniqueId(), true);
     }
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        resetLocal(event.getPlayer().getUniqueId(), true);
+        if (eligible(event.getPlayer())) resetLocal(event.getPlayer().getUniqueId(), true);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        resetLocal(event.getPlayer().getUniqueId(), true);
-        this.grace.remove(event.getPlayer().getUniqueId());
+        UUID id = event.getPlayer().getUniqueId();
+        resetLocal(id, this.buffers.containsKey(id) || this.lastSafe.containsKey(id));
+        this.grace.remove(id);
     }
 }

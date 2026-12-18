@@ -1,6 +1,6 @@
 # SinusAC
 
-AI-powered anti-cheat for Minecraft Java and Bedrock servers. Combat and Fly telemetry is evaluated by the private SinusAI backend, while server owners can monitor results in the live dashboard.
+AI-powered anti-cheat for Minecraft Java servers. Combat and Fly telemetry is evaluated by the private SinusAI backend, while server owners can monitor results in the live dashboard.
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -22,7 +22,7 @@ SinusAC is the server plugin for the SinusAI anti-cheat platform. It collects co
 Main features:
 
 - ML-powered Combat analysis
-- Configurable Fly detection with an optional Bedrock-only mode
+- Optional Fly detection for Java players
 - Asynchronous HTTP processing without blocking the Minecraft tick thread
 - Batched Fly requests to reduce server and network load
 - Java and Bedrock player detection through Floodgate
@@ -65,7 +65,7 @@ Do not use PlugMan or similar tools to replace the plugin at runtime. Use `/sinu
 
 English is the default locale. Set `locale: "ru"` in `config.yml` to use Russian.
 
-Fly checks can be enabled or disabled through `checks.fly.enabled`. Keep `checks.fly.bedrock-only: true` to analyze only Bedrock players, or set it to `false` to include Java players.
+Use `fly-check: true` for Java Fly checks. Floodgate players are excluded from Combat and Fly. Legacy Bedrock-only Fly settings migrate to disabled.
 
 ## Main commands
 

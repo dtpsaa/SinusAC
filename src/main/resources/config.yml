@@ -4,7 +4,6 @@ locale: "en"
 license-key: ""
 
 fly-check: false
-bedrock-aim: false
 
 server:
   url: "https://sinusai.tech"
@@ -27,7 +26,6 @@ checks:
     auto-flag-threshold: 0.99
 
   fly:
-    bedrock-only: true
     # Five snapshots keep speed setbacks close to the original position.
     batch-size: 5
     min-vl: 3

@@ -101,8 +101,6 @@ public final class CommandRegistry implements CommandExecutor, TabCompleter {
                 .replace("{state}", state(this.plugin.getPluginConfig().isCheckEnabled("combat"))));
         sender.sendMessage(this.plugin.getMessages().get("cmd.status.fly")
                 .replace("{state}", state(this.plugin.getPluginConfig().isFlyCheckEnabled())));
-        sender.sendMessage(this.plugin.getMessages().get("cmd.status.bedrock-aim")
-                .replace("{state}", state(this.plugin.getPluginConfig().isBedrockAimEnabled())));
         sender.sendMessage(this.plugin.getMessages().get("cmd.status.locale")
                 .replace("{locale}", this.plugin.getMessages().getLocale()));
 
@@ -225,8 +223,6 @@ public final class CommandRegistry implements CommandExecutor, TabCompleter {
                         this.plugin.getSessionManager().updateConfig(this.plugin.getPluginConfig());
                     if (this.plugin.getFlyManager() != null)
                         this.plugin.getFlyManager().updateConfig(this.plugin.getPluginConfig());
-                    if (this.plugin.getBedrockAimManager() != null)
-                        this.plugin.getBedrockAimManager().updateConfig(this.plugin.getPluginConfig());
                     sender.sendMessage(this.plugin.getMessages().get("cmd.reload.success"));
                 } else {
                     sender.sendMessage(this.plugin.getMessages().get("cmd.reload.fail")

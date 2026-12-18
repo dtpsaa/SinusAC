@@ -60,10 +60,6 @@ public class PluginConfig {
         return this.cfg.getBoolean("fly-check", false);
     }
 
-    public boolean isBedrockAimEnabled() {
-        return this.cfg.getBoolean("bedrock-aim", false);
-    }
-
     public int getCombatRequestIntervalTicks() {
         return Math.max(5, Math.min(100,
                 this.cfg.getInt("checks.combat.request-interval-ticks", 20)));
@@ -79,10 +75,6 @@ public class PluginConfig {
 
     public double getAlertThreshold(String checkType) {
         return this.cfg.getDouble("checks." + resolve(checkType) + ".alert-threshold", 0.0D);
-    }
-
-    public boolean isFlyBedrockOnly() {
-        return this.cfg.getBoolean("checks.fly.bedrock-only", true);
     }
 
     public int getFlyBatchSize() {

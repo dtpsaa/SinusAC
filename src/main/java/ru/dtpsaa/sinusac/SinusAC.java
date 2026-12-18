@@ -3,7 +3,6 @@ package ru.dtpsaa.sinusac;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
-import ru.dtpsaa.sinusac.collector.BedrockAimManager;
 import ru.dtpsaa.sinusac.collector.CombatListener;
 import ru.dtpsaa.sinusac.collector.FlyManager;
 import ru.dtpsaa.sinusac.collector.MovementListener;
@@ -22,7 +21,6 @@ public class SinusAC extends JavaPlugin {
     private ApiClient apiClient;
     private SessionManager sessionManager;
     private FlyManager flyManager;
-    private BedrockAimManager bedrockAimManager;
     private Messages msgs;
     private HologramManager holoManager;
     private volatile boolean stopping;
@@ -38,6 +36,10 @@ public class SinusAC extends JavaPlugin {
         saveDefaultConfig();
 
         getConfig().options().copyDefaults(true);
+        if (getConfig().getBoolean("checks.fly.bedrock-only", false))
+            getConfig().set("fly-check", false);
+        getConfig().set("checks.fly.bedrock-only", null);
+        getConfig().set("bedrock-aim", null);
 
         getConfig().set("server.server-id", null);
         getConfig().set("server.async", null);
@@ -102,13 +104,10 @@ public class SinusAC extends JavaPlugin {
             this.sessionManager = new SessionManager(this, this.apiClient, this.pluginConfig);
             this.holoManager = new HologramManager(this);
             this.flyManager = new FlyManager(this, this.apiClient, this.sessionManager, this.pluginConfig);
-            this.bedrockAimManager = new BedrockAimManager(
-                    this, this.apiClient, this.sessionManager, this.pluginConfig);
 
             getServer().getPluginManager().registerEvents((Listener) new MovementListener(this.sessionManager), (Plugin) this);
             getServer().getPluginManager().registerEvents((Listener) new CombatListener(this.sessionManager), (Plugin) this);
             getServer().getPluginManager().registerEvents((Listener) this.flyManager, (Plugin) this);
-            getServer().getPluginManager().registerEvents((Listener) this.bedrockAimManager, (Plugin) this);
 
             new CommandRegistry(this).register("sinusac");
             return true;
@@ -126,8 +125,6 @@ public class SinusAC extends JavaPlugin {
         this.ready = false;
         if (this.flyManager != null)
             this.flyManager.shutdown();
-        if (this.bedrockAimManager != null)
-            this.bedrockAimManager.shutdown();
         if (this.sessionManager != null)
             this.sessionManager.flushAll();
         if (this.holoManager != null)
@@ -158,11 +155,6 @@ public class SinusAC extends JavaPlugin {
             getLogger().warning("fly-check недоступен для тарифа " + license.plan + "; оставлен false.");
             changed = true;
         }
-        if (this.pluginConfig.isBedrockAimEnabled() && !license.bedrockAimAllowed) {
-            getConfig().set("bedrock-aim", false);
-            getLogger().warning("bedrock-aim недоступен для тарифа " + license.plan + "; оставлен false.");
-            changed = true;
-        }
         if (changed) {
             saveConfig();
             this.pluginConfig.reload(getConfig());
@@ -184,7 +176,6 @@ public class SinusAC extends JavaPlugin {
     public ApiClient getApiClient()              { return this.apiClient; }
     public SessionManager getSessionManager()    { return this.sessionManager; }
     public FlyManager getFlyManager()            { return this.flyManager; }
-    public BedrockAimManager getBedrockAimManager() { return this.bedrockAimManager; }
     public HologramManager getHoloManager()      { return this.holoManager; }
     public boolean isReady()                     { return this.ready; }
 

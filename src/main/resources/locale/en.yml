@@ -38,7 +38,6 @@ cmd:
     alerts: "{prefix}&7Alerts: &f{state}"
     combat: "{prefix}&7Combat check: &f{state}"
     fly: "{prefix}&7Fly check: &f{state}"
-    bedrock-aim: "{prefix}&7Bedrock Aim check: &f{state}"
     locale: "{prefix}&7Locale: &f{locale}"
     api_check: "{prefix}&7SinusAI server: &f{status}"
     license: "{prefix}&7License: {valid}{msg} &7(remaining: &a{days}&7)"
@@ -65,7 +64,6 @@ cmd:
 notify:
   combat: "&8[&bSinusAI&8] &f{player} &7— &f{verdict} &7— cheating probability: &c{prob}% &8(&b{vl}&7/&b{max_vl}&8)"
   fly: "&8[&bSinusAI&8] &f{player} &7— &cFly detected &8(&bVL {vl} &7· &bMVL {mvl}&8)"
-  bedrock-aim: "&8[&bSinusAI&8] &f{player} &7— &bBEDROCK &7— cheating probability: &c{prob}% &8(&b{vl}&7/&b{max_vl}&8)"
 
 training:
   upload-unavailable: "{prefix}&cTraining upload is unavailable."
@@ -73,3 +71,4 @@ training:
   no-new-frames: "{prefix}&eAll complete batches were already uploaded; there are no new frames."
   not-enough-frames: "{prefix}&cNot enough frames: &e{have}&7/&e{need} &7for {player}."
   analyzing: "{prefix}&7Analyzing &e{player} &8[{platform}]&7..."
+java-only: "{prefix}&7Only Java players can be checked."

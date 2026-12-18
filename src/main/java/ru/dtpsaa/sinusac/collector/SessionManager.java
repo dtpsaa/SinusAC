@@ -62,7 +62,7 @@ public class SessionManager {
             this.floodgateApi = apiClass.getMethod("getInstance").invoke(null);
             this.isFloodgatePlayer = apiClass.getMethod("isFloodgatePlayer", UUID.class);
             this.floodgateAvailable = true;
-            this.logger.info("Floodgate API обнаружен, включена поддержка Bedrock.");
+            this.logger.info("Floodgate API обнаружен. Bedrock-игроки исключены из проверок.");
         } catch (Throwable ignored) {
             this.logger.info("Floodgate не найден, все игроки определяются как java.");
         }
@@ -83,7 +83,7 @@ public class SessionManager {
                 boolean bedrock = (boolean) this.isFloodgatePlayer.invoke(this.floodgateApi, id);
                 return bedrock ? "bedrock" : "java";
             } catch (Throwable e) {
-                return "java";
+                return "unknown";
             }
         });
     }
@@ -96,7 +96,7 @@ public class SessionManager {
     }
 
     public void onPlayerMove(Player player, float yaw, float pitch) {
-        if (!this.plugin.isReady() || getPlatform(player.getUniqueId()).equals("bedrock"))
+        if (!this.plugin.isReady() || !getPlatform(player.getUniqueId()).equals("java"))
             return;
         collectMovement(player, yaw, pitch);
     }
@@ -127,7 +127,7 @@ public class SessionManager {
         if (!this.plugin.isReady() || !this.pluginConfig.isCheckEnabled("combat"))
             return;
         UUID uuid = attacker.getUniqueId();
-        if (getPlatform(uuid).equals("bedrock"))
+        if (!getPlatform(uuid).equals("java"))
             return;
         PlayerSession session = collectMovement(attacker,
                 attacker.getLocation().getYaw(), attacker.getLocation().getPitch());
@@ -317,6 +317,10 @@ public class SessionManager {
     }
 
     public void forceAnalyze(Player player, CommandSender sender) {
+        if (!"java".equals(getPlatform(player.getUniqueId()))) {
+            sender.sendMessage(this.plugin.getMessages().get("java-only"));
+            return;
+        }
         PlayerSession session = getOrCreate(player);
         int have = session.getFrameCount();
         int need = this.pluginConfig.getMinFrames();
@@ -336,6 +340,10 @@ public class SessionManager {
     }
 
     public void forceUpload(Player player, boolean isCheater, CommandSender sender) {
+        if (!"java".equals(getPlatform(player.getUniqueId()))) {
+            sender.sendMessage(this.plugin.getMessages().get("java-only"));
+            return;
+        }
         PlayerSession session = getOrCreate(player);
         int have = session.getFrameCount();
         if (have == 0) {
