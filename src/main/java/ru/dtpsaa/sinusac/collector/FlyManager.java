@@ -19,6 +19,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -38,6 +39,7 @@ public final class FlyManager implements Listener {
     private static final int MAX_PLAYERS_PER_REQUEST = 50;
     private static final long SPEED_LOCK_MILLIS = 3_000L;
     private static final long SPEED_ANCHOR_MILLIS = 10_000L;
+    private static final long IMPULSE_GRACE_MILLIS = 3_500L;
 
     private final SinusAC plugin;
     private final ApiClient apiClient;
@@ -48,6 +50,7 @@ public final class FlyManager implements Listener {
     private final Map<UUID, Location> speedAnchors = new HashMap<>();
     private final Map<UUID, Long> speedAnchorExpires = new HashMap<>();
     private final Map<UUID, Long> speedLockUntil = new HashMap<>();
+    private final Map<UUID, Long> impulseGraceUntil = new HashMap<>();
     private final Set<UUID> grace = new HashSet<>();
     private final AtomicBoolean requestInFlight = new AtomicBoolean(false);
     private BukkitTask tickTask;
@@ -75,6 +78,7 @@ public final class FlyManager implements Listener {
             this.speedAnchors.clear();
             this.speedAnchorExpires.clear();
             this.speedLockUntil.clear();
+            this.impulseGraceUntil.clear();
             this.grace.clear();
         }
     }
@@ -90,6 +94,7 @@ public final class FlyManager implements Listener {
         this.speedAnchors.clear();
         this.speedAnchorExpires.clear();
         this.speedLockUntil.clear();
+        this.impulseGraceUntil.clear();
         this.grace.clear();
     }
 
@@ -162,7 +167,8 @@ public final class FlyManager implements Listener {
                 player.isGliding(), player.hasPotionEffect(PotionEffectType.LEVITATION),
                 player.hasPotionEffect(PotionEffectType.SLOW_FALLING),
                 player.isRiptiding(), player.isInsideVehicle(), onSlime,
-                moveSpeed, jumpBoost, this.grace.remove(uuid));
+                moveSpeed, jumpBoost, this.grace.remove(uuid)
+                        || System.currentTimeMillis() < this.impulseGraceUntil.getOrDefault(uuid, 0L));
     }
 
     private void dispatchReady(int batchSize) {
@@ -225,6 +231,9 @@ public final class FlyManager implements Listener {
             return;
         Player player = this.plugin.getServer().getPlayer(uuid);
         if (player == null || !player.isOnline() || !eligible(player))
+            return;
+        // A response for snapshots taken before an impulse must never pull the player back.
+        if (System.currentTimeMillis() < this.impulseGraceUntil.getOrDefault(uuid, 0L))
             return;
 
         int displayVl = this.config.getFlyMinVl();
@@ -296,6 +305,7 @@ public final class FlyManager implements Listener {
         this.speedAnchors.remove(uuid);
         this.speedAnchorExpires.remove(uuid);
         this.speedLockUntil.remove(uuid);
+        this.impulseGraceUntil.remove(uuid);
         this.grace.add(uuid);
         if (notifyServer)
             this.apiClient.quitFly(uuid.toString());
@@ -338,6 +348,30 @@ public final class FlyManager implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onVelocity(PlayerVelocityEvent event) {
         if (eligible(event.getPlayer())) this.grace.add(event.getPlayer().getUniqueId());
+        if (event.getVelocity().getY() > 0.25D)
+            grantImpulseGrace(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWindCharge(PlayerInteractEvent event) {
+        if (event.getItem() == null || event.getItem().getType() != Material.WIND_CHARGE)
+            return;
+        switch (event.getAction()) {
+            case RIGHT_CLICK_AIR, RIGHT_CLICK_BLOCK -> grantImpulseGrace(event.getPlayer());
+            default -> { }
+        }
+    }
+
+    private void grantImpulseGrace(Player player) {
+        if (!eligible(player)) return;
+        UUID uuid = player.getUniqueId();
+        this.impulseGraceUntil.put(uuid, System.currentTimeMillis() + IMPULSE_GRACE_MILLIS);
+        this.grace.add(uuid);
+        this.buffers.remove(uuid);
+        this.batchStartSafe.remove(uuid);
+        this.speedLockUntil.remove(uuid);
+        this.speedAnchors.remove(uuid);
+        this.speedAnchorExpires.remove(uuid);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -361,5 +395,6 @@ public final class FlyManager implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         resetLocal(id, this.buffers.containsKey(id) || this.lastSafe.containsKey(id));
         this.grace.remove(id);
+        this.impulseGraceUntil.remove(event.getPlayer().getUniqueId());
     }
 }

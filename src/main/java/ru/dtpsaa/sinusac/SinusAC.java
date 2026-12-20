@@ -107,6 +107,7 @@ public class SinusAC extends JavaPlugin {
 
             getServer().getPluginManager().registerEvents((Listener) new MovementListener(this.sessionManager), (Plugin) this);
             getServer().getPluginManager().registerEvents((Listener) new CombatListener(this.sessionManager), (Plugin) this);
+            getServer().getPluginManager().registerEvents((Listener) new ru.dtpsaa.sinusac.collector.ExtrasListener(this.sessionManager), (Plugin) this);
             getServer().getPluginManager().registerEvents((Listener) this.flyManager, (Plugin) this);
 
             new CommandRegistry(this).register("sinusac");

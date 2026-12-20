@@ -9,6 +9,18 @@ AI-powered anti-cheat for Minecraft Java servers. Combat and Fly telemetry is ev
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21%2B-62b47a)](https://papermc.io/)
 [![License](https://img.shields.io/badge/license-source--available-22d3c5)](LICENSE)
 
+## SinusAC 1.4.1 · Combat 9.7
+
+[Get the JAR](https://github.com/dtpsaa/SinusAC/releases/tag/v1.4.1) · [Dashboard](https://panel.sinusai.tech/dashboard) · [Report a problem](https://github.com/dtpsaa/SinusAC/issues)
+
+| Combat | Server feedback | Packet recovery |
+| --- | --- | --- |
+| Java checks use distinct combat windows and preserve the order of movement samples. | Compatible study servers display separate KillAura and AimAssist fields. | After a delayed response, the client can send up to 120 recent frames in one request. |
+
+`[SinusAI] Player │ KillAura — │ AimAssist — │ VL 0/12`
+
+A dash means no estimate is available. The general model counts strong windows in the last 12 checks of a fight. In observation mode the plugin applies no automatic Combat penalties. Review `checks.combat.observe-only` when upgrading. Existing installations can keep their locale files.
+
 ## Version 1.2.1
 
 - Removed Bedrock Aim. Combat and Fly skip players identified by Floodgate.

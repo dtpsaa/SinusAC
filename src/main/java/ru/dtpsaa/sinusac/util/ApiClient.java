@@ -55,31 +55,42 @@ public class ApiClient {
         public final boolean noModel;
 
         public final boolean buffering;
+        public JsonObject assessment;
+        // Only for the staff display. Keep the API probability for history and enforcement.
+        private double displayProbability;
+
+        public double displayProbability() {
+            return displayProbability;
+        }
+
+        private void readMotionScore(JsonObject response) {
+            if (probability >= 0.001 || !response.has("product") || !response.has("power_score")) return;
+            try {
+                // The ensemble returns both components before rounding the maximum to 4 places.
+                double product = response.get("product").getAsDouble();
+                double power = response.get("power_score").getAsDouble();
+                double score = Math.max(product, power);
+                if (product >= 0 && power >= 0 && score <= 1 && Math.abs(score - probability) <= 0.000050000001)
+                    displayProbability = score;
+            } catch (RuntimeException ignored) {
+                // Optional detail is unavailable. The regular result is still valid.
+            }
+        }
+
+        public final double streamMean;
+        public final int windows;
 
         public AnalysisResult(double probability, double confidence, boolean flagged,
-                              String checkType, boolean noModel, boolean buffering) {
+                              String checkType, boolean noModel, boolean buffering, double mean, int windows) {
+            this.streamMean = mean;
+            this.windows = windows;
             this.probability = probability;
+            this.displayProbability = probability;
             this.confidence = confidence;
             this.flagged = flagged;
             this.checkType = checkType;
             this.noModel = noModel;
             this.buffering = buffering;
-        }
-    }
-
-    public static class LearnResult {
-        public final boolean success;
-        public final String message;
-        public final Map<String, String> results;
-
-        public LearnResult(boolean success, String message, Map<String, String> results) {
-            this.success = success;
-            this.message = message;
-            this.results = (results != null) ? results : new HashMap<>();
-        }
-
-        public static LearnResult fail(String reason) {
-            return new LearnResult(false, reason, null);
         }
     }
 
@@ -172,7 +183,7 @@ public class ApiClient {
         return this.baseUrl;
     }
 
-    public String getAuthToken() {
+    private String getAuthToken() {
         return (this.sessionToken != null && !this.sessionToken.isEmpty())
                 ? this.sessionToken : this.licenseKey;
     }
@@ -230,9 +241,17 @@ public class ApiClient {
     }
 
     public CompletableFuture<AnalysisResult> analyzeAsync(
-            List<Frame> frames, String checkType, String platform, String playerName) {
+            List<Frame> frames, String checkType, String platform, String playerName, String streamId, long endSequence, java.util.UUID studyAccount, long fightStart) {
         Map<String, Object> body = analysisBody(frames, checkType, platform, playerName);
+        body.put("stream_id", streamId);
+        body.put("end_seq", endSequence);
         try {
+            if (studyAccount != null && fightStart > 0) {
+                byte[] key = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(("sinusac-study-v1|" + studyAccount).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                body.put("study_id", java.util.HexFormat.of().formatHex(key));
+                body.put("fight_start", fightStart);
+            }
             HttpRequest request = authReq(this.baseUrl + "/analyze")
                     .POST(HttpRequest.BodyPublishers.ofString(this.gson.toJson(body))).build();
             return this.http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
@@ -256,57 +275,25 @@ public class ApiClient {
 
     private AnalysisResult parseAnalysis(HttpResponse<String> response, String checkType) {
         if (response == null || response.statusCode() != 200)
-            return new AnalysisResult(0.0D, 0.0D, false, checkType, true, false);
+            return new AnalysisResult(0.0D, 0.0D, false, checkType, true, false, 0, 0);
         try {
             JsonObject obj = this.gson.fromJson(response.body(), JsonObject.class);
             boolean noModel = obj.has("no_model") && obj.get("no_model").getAsBoolean();
             boolean buffering = obj.has("buffering") && obj.get("buffering").getAsBoolean();
-            return new AnalysisResult(
+            AnalysisResult parsed = new AnalysisResult(
                     obj.get("probability").getAsDouble(),
                     obj.get("confidence").getAsDouble(),
                     obj.get("flagged").getAsBoolean(),
-                    checkType, noModel, buffering);
+                    checkType, noModel, buffering,
+                    obj.has("stream_mean") ? obj.get("stream_mean").getAsDouble() : obj.get("probability").getAsDouble(),
+                    obj.has("rolling_count") ? obj.get("rolling_count").getAsInt() : 1);
+            if (obj.has("assessment")) {
+                parsed.assessment = obj.getAsJsonObject("assessment");
+                parsed.readMotionScore(obj);
+            }
+            return parsed;
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    public boolean upload(List<Frame> frames, boolean isCheater, String checkType, String platform) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("platform", platform);
-        body.put("check_type", normalizeCheck(checkType));
-        body.put("is_cheater", isCheater);
-        body.put("frames", frames);
-        body.put("server_id", this.serverId);
-        try {
-            HttpResponse<String> resp = this.http.send(
-                    authReq(this.baseUrl + "/upload")
-                            .POST(HttpRequest.BodyPublishers.ofString(this.gson.toJson(body))).build(),
-                    HttpResponse.BodyHandlers.ofString());
-            return resp.statusCode() == 200;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    public LearnResult learn() {
-        try {
-            HttpResponse<String> resp = this.http.send(
-                    authReq(this.baseUrl + "/learn")
-                            .POST(HttpRequest.BodyPublishers.noBody()).build(),
-                    HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() == 200) {
-                JsonObject obj = this.gson.fromJson(resp.body(), JsonObject.class);
-                Map<String, String> results = new HashMap<>();
-                if (obj.has("results") && obj.get("results").isJsonObject()) {
-                    obj.getAsJsonObject("results").entrySet()
-                            .forEach(entry -> results.put(entry.getKey(), entry.getValue().getAsString()));
-                }
-                return new LearnResult(true, "ok", results);
-            }
-            return LearnResult.fail("HTTP " + resp.statusCode() + " " + reason(resp.body()));
-        } catch (Exception e) {
-            return LearnResult.fail("Ошибка: " + e.getMessage());
         }
     }
 

@@ -65,10 +65,16 @@ notify:
   combat: "&8[&bSinusAI&8] &f{player} &7— &f{verdict} &7— cheating probability: &c{prob}% &8(&b{vl}&7/&b{max_vl}&8)"
   fly: "&8[&bSinusAI&8] &f{player} &7— &cFly detected &8(&bVL {vl} &7· &bMVL {mvl}&8)"
 
-training:
-  upload-unavailable: "{prefix}&cTraining upload is unavailable."
-  upload-result: "{prefix}&7Uploaded &e{frames} &7frames for &e{player} &8[{platform}] &7as &f{label}&7: {result}"
-  no-new-frames: "{prefix}&eAll complete batches were already uploaded; there are no new frames."
+analysis:
   not-enough-frames: "{prefix}&cNot enough frames: &e{have}&7/&e{need} &7for {player}."
   analyzing: "{prefix}&7Analyzing &e{player} &8[{platform}]&7..."
 java-only: "{prefix}&7Only Java players can be checked."
+
+assessment:
+  split97: "{prefix}&f{player} &8│ &7KillAura {ka} &8│ &7AimAssist {aa} &8│ &7VL &f{vl}&7/{limit}{marker}"
+  compact: "{prefix}&f{player} &8│ &7Suspicion {score} &8│ &7VL &f{vl}&7/{limit}{marker}"
+  low: "&a{percent}"
+  medium: "&e{percent}"
+  high: "&c{percent}"
+  pending: "&7—"
+  marker: " &c&l!"

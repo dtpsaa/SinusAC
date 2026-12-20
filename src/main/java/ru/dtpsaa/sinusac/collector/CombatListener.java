@@ -30,15 +30,12 @@ public class CombatListener implements Listener {
         }
         if (!(victim instanceof Player))
             return;
-        if (attacker.hasPermission("anticheat.bypass"))
+        if (attacker.hasPermission("anticheat.bypass") && !this.sessionManager.observeOnly())
             return;
         if (event.getCause() == EntityDamageEvent.DamageCause.THORNS)
             return;
         ItemStack mainHand = attacker.getInventory().getItemInMainHand();
-        if (mainHand.getType() == Material.MACE)
-            return;
-        if (attacker.getPing() > 200)
-            return;
-        this.sessionManager.onPlayerAttack(attacker);
+        String skip = mainHand.getType() == Material.MACE ? "mace" : attacker.getPing() > 200 ? "ping" : null;
+        this.sessionManager.onPlayerAttack(attacker, (Player) victim, event.getFinalDamage(), skip);
     }
 }

@@ -20,25 +20,14 @@ import ru.dtpsaa.sinusac.util.ApiClient;
 
 public class SessionManager {
 
-    private static final int TRAINING_BATCH_SIZE = 500;
-
-    public interface FrameUploader {
-        boolean upload(List<Frame> frames, boolean isCheater, String checkType, String platform);
-    }
-
     private final SinusAC plugin;
     private final ApiClient apiClient;
     private PluginConfig pluginConfig;
     private final Logger logger;
     private long serverTick = 0L;
 
-    private volatile FrameUploader uploader;
-
     private final Map<UUID, PlayerSession> sessions = new ConcurrentHashMap<>();
 
-    private final Map<UUID, Boolean> recordMode = new ConcurrentHashMap<>();
-
-    private final Map<UUID, Integer> recordedFrameCounts = new ConcurrentHashMap<>();
     private final Map<UUID, String> platformCache = new ConcurrentHashMap<>();
 
     private final Set<UUID> combatInFlight = ConcurrentHashMap.newKeySet();
@@ -71,10 +60,6 @@ public class SessionManager {
                 .runTaskTimer((Plugin) plugin, () -> this.serverTick++, 1L, 1L);
     }
 
-    public void setFrameUploader(FrameUploader uploader) {
-        this.uploader = uploader;
-    }
-
     public String getPlatform(UUID uuid) {
         return this.platformCache.computeIfAbsent(uuid, id -> {
             if (!this.floodgateAvailable)
@@ -98,45 +83,52 @@ public class SessionManager {
     public void onPlayerMove(Player player, float yaw, float pitch) {
         if (!this.plugin.isReady() || !getPlatform(player.getUniqueId()).equals("java"))
             return;
+        if (!this.pluginConfig.isCheckEnabled("combat")) return;
         collectMovement(player, yaw, pitch);
     }
 
     private PlayerSession collectMovement(Player player, float yaw, float pitch) {
         UUID uuid = player.getUniqueId();
         PlayerSession session = getOrCreate(player);
-        Boolean trainingLabel = this.recordMode.get(uuid);
-        if (trainingLabel != null && session.getMarkedAs() == null)
-            session.setMarkedAs(trainingLabel);
-        boolean added = session.addMovement(yaw, pitch, trainingLabel == null);
-
-        if (trainingLabel != null && added) {
-            this.recordedFrameCounts.merge(uuid, 1, Integer::sum);
-            if (session.getFrameCount() >= TRAINING_BATCH_SIZE) {
-                List<Frame> batch = session.drainFrames();
-                this.logger.info(String.format(
-                        "[TRAIN] %s: собрана пачка %d frames, отправляю автоматически...",
-                        player.getName(), batch.size()));
-                uploadSession(player.getName(), batch, trainingLabel.booleanValue(),
-                        getPlatform(uuid), null);
+        if (this.pluginConfig.isExtrasEnabled()) {
+            AimExtras.Aim aim = null;
+            try {
+                aim = AimExtras.nearest(player, yaw, pitch);
+            } catch (Throwable ignored) {
+                // extras are best-effort; never break frame collection
             }
+            session.addMovement(yaw, pitch, true, (int) this.serverTick, aim);
+        } else {
+            session.addMovement(yaw, pitch, true);
         }
+
         return session;
     }
 
-    public void onPlayerAttack(Player attacker) {
+    private boolean study() {
+        return observeOnly() && this.plugin.getConfig().getBoolean("study.enabled", false);
+    }
+
+    public boolean observeOnly() {
+        return this.plugin.getConfig().getBoolean("checks.combat.observe-only", false);
+    }
+
+    public void onPlayerAttack(Player attacker, Player target, double damage, String skip) {
         if (!this.plugin.isReady() || !this.pluginConfig.isCheckEnabled("combat"))
             return;
         UUID uuid = attacker.getUniqueId();
         if (!getPlatform(uuid).equals("java"))
             return;
+        if (skip != null) {
+            return;
+        }
         PlayerSession session = collectMovement(attacker,
                 attacker.getLocation().getYaw(), attacker.getLocation().getPitch());
 
+        if (study()) session.markHit(target.getEntityId());
         if (session.getFrameCount() < this.pluginConfig.getMinFrames())
             return;
 
-        if (this.recordMode.containsKey(uuid))
-            return;
 
         int interval = this.pluginConfig.getCombatRequestIntervalTicks();
         long lastRequest = this.lastCombatRequestTick.getOrDefault(uuid, -((long) interval));
@@ -144,43 +136,70 @@ public class SessionManager {
             return;
         this.lastCombatRequestTick.put(uuid, this.serverTick);
 
-        List<Frame> frames = session.getFrames();
-        int n = Math.min(frames.size(), 60);
-        analyzeSession(session.name, uuid,
-                frames.subList(frames.size() - n, frames.size()),
+        analyzeSession(session.name, uuid, session.combatFrames(System.nanoTime()),
                 getPlatform(uuid), null, true);
     }
 
+    public void onSwing(Player player) {
+        if (!this.plugin.isReady() || !this.pluginConfig.isExtrasEnabled()
+                || !getPlatform(player.getUniqueId()).equals("java"))
+            return;
+        getOrCreate(player).noteSwing();
+    }
+
+    public void onAttackAttempt(Player player) {
+        if (!this.plugin.isReady() || !this.pluginConfig.isExtrasEnabled()
+                || !getPlatform(player.getUniqueId()).equals("java"))
+            return;
+        getOrCreate(player).noteAttack();
+    }
+
     public void onPlayerQuit(UUID uuid) {
-        PlayerSession session = this.sessions.remove(uuid);
-        String platform = this.platformCache.remove(uuid);
-        this.recordMode.remove(uuid);
-        this.recordedFrameCounts.remove(uuid);
+        this.sessions.remove(uuid);
+        this.platformCache.remove(uuid);
         this.suspicionHistory.remove(uuid);
         this.combatInFlight.remove(uuid);
         this.lastCombatRequestTick.remove(uuid);
 
-        if (session != null && session.getMarkedAs() != null
-                && session.getFrameCount() > 0) {
-            String lbl = session.getMarkedAs() ? "CHEATER" : "LEGIT";
-            this.logger.info("[TRAIN] Игрок " + session.name + " вышел во время записи. Загружаю как " + lbl + "...");
-            uploadSession(session.name, session.getFrames(),
-                    session.getMarkedAs().booleanValue(),
-                    (platform != null) ? platform : "java", null);
-        }
     }
 
     private void analyzeSession(String playerName, UUID uuid, List<Frame> frames,
                                 String platform, CommandSender notifySender,
                                 boolean releaseCombatSlot) {
-        this.apiClient.analyzeAsync(frames, "combat", platform, playerName)
-                .whenComplete((result, error) -> {
-                    if (releaseCombatSlot)
-                        this.combatInFlight.remove(uuid);
+        boolean observingAtSend = observeOnly();
+        PlayerSession origin = this.sessions.get(uuid);
+        if (origin == null) return;
+        boolean track = study() && releaseCombatSlot;
+        long bout = origin.fightStart;
+        long sentEnd = origin.sequence();
+        long sentAt = System.nanoTime();
+        this.apiClient.analyzeAsync(frames, "combat", platform, playerName, origin.streamId, sentEnd,
+                track ? uuid : null, bout)
+                .whenComplete((result, error) -> this.plugin.runOnMainThread(() -> {
+                    if (this.sessions.get(uuid) != origin) return;
+                    if (releaseCombatSlot) this.combatInFlight.remove(uuid);
+                    if (observingAtSend != observeOnly() || (track && bout != origin.fightStart)) return;
+                    if (releaseCombatSlot && error == null && result != null && !result.noModel)
+                        origin.acknowledgeCombat(sentEnd, sentAt);
                     if (error == null && result != null)
-                        this.plugin.runOnMainThread(() -> handleAnalysis(
-                                playerName, uuid, frames, platform, notifySender, result));
-                });
+                        handleAnalysis(playerName, uuid, frames, platform, notifySender, result);
+                }));
+    }
+
+    private void showAssessment(PlayerSession session, com.google.gson.JsonObject data) {
+        String state = data.get("state").getAsString();
+        boolean changed = !session.studyState.equals(state);
+        session.studyState = state;
+        long now = System.nanoTime();
+        long repeat = Math.max(0, plugin.getConfig().getInt("study.repeat-seconds", 30)) * 1000000000L;
+        String msg = CombatAlert.render(session.name, data, plugin.getMessages()::get);
+        logger.info(org.bukkit.ChatColor.stripColor(msg));
+        // Limit repeated chat alerts only. Keep every accepted assessment in the server log.
+        if (!changed && session.lastAlertNanos != 0 && now-session.lastAlertNanos < repeat) return;
+        session.lastAlertNanos = now;
+        if (plugin.isAlertsEnabled())
+            for (Player staff : plugin.getServer().getOnlinePlayers())
+                if (staff.hasPermission("sinusac.alerts")) staff.sendMessage(msg);
     }
 
     private void handleAnalysis(String playerName, UUID uuid, List<Frame> frames,
@@ -189,13 +208,25 @@ public class SessionManager {
             if (result == null || result.noModel || !this.pluginConfig.isCheckEnabled("combat"))
                 return;
 
-            if (this.recordMode.containsKey(uuid))
+            if (study() && notifySender == null && result.assessment != null) {
+                PlayerSession playerSession = this.sessions.get(uuid);
+                if (playerSession == null) return;
+                String state = result.assessment.get("state").getAsString();
+                if (state.equals("duplicate")) return;
+                showAssessment(playerSession, result.assessment);
+                List<Double> scores = suspicionHistory.computeIfAbsent(uuid, k -> new ArrayList<>());
+                scores.add(result.probability);
+                if (scores.size() > 20) scores.remove(0);
+                Player target = plugin.getServer().getPlayer(uuid);
+                if (target != null && plugin.getHoloManager() != null && plugin.getHoloManager().hasViewers())
+                    plugin.getHoloManager().update(target, new ArrayList<>(scores), result.probability);
                 return;
-
+            }
             if (result.buffering)
                 return;
 
-            double probability = result.probability;
+            boolean observe = observeOnly();
+            double probability = observe ? result.streamMean : result.probability;
             double percentage = probability * 100.0D;
 
             PlayerSession session = this.sessions.get(uuid);
@@ -227,6 +258,10 @@ public class SessionManager {
             boolean isAutoFlag  = (probability >= autoFlagThreshold);
             boolean shouldAlert = (probability >= alertThreshold);
 
+            if (study()) {
+                isVlPoint = false;
+                isAutoFlag = false;
+            }
             if (isVlPoint) {
                 session.addVl();
             } else if (probability < 0.3D && session.getVl() > 0) {
@@ -267,6 +302,12 @@ public class SessionManager {
                     notifySender.sendMessage(msg);
             }
 
+            if (observe) {
+                if (isAutoFlag || currentVl >= maxVl) {
+                    session.setVl(0);
+                }
+                return;
+            }
             if (isAutoFlag || currentVl >= maxVl) {
                 String reason = isAutoFlag ? "AUTO" : "VL";
                 List<Frame> framesCopy = new ArrayList<>(frames);
@@ -292,30 +333,6 @@ public class SessionManager {
         );
     }
 
-    private void uploadSession(String playerName, List<Frame> frames, boolean isCheater,
-                               String platform, CommandSender notifySender) {
-        FrameUploader up = this.uploader;
-        if (up == null) {
-            this.logger.warning("[UPLOAD] Загрузчик не подключён — пропуск (" + playerName + ")");
-            if (notifySender != null)
-                notifySender.sendMessage(this.plugin.getMessages().get("training.upload-unavailable"));
-            return;
-        }
-        this.plugin.getServer().getScheduler().runTaskAsynchronously((Plugin) this.plugin, () -> {
-            boolean success = up.upload(frames, isCheater, "combat", platform);
-            String label = isCheater ? "CHEATER" : "LEGIT";
-            this.logger.info(String.format("[UPLOAD] %s [%s] | %s | frames=%d | %s",
-                    playerName, platform, label, frames.size(), success ? "OK" : "FAIL"));
-            if (notifySender != null)
-                notifySender.sendMessage(this.plugin.getMessages().get("training.upload-result")
-                        .replace("{frames}", String.valueOf(frames.size()))
-                        .replace("{player}", playerName)
-                        .replace("{platform}", platform)
-                        .replace("{label}", label)
-                        .replace("{result}", success ? "OK" : "FAIL"));
-        });
-    }
-
     public void forceAnalyze(Player player, CommandSender sender) {
         if (!"java".equals(getPlatform(player.getUniqueId()))) {
             sender.sendMessage(this.plugin.getMessages().get("java-only"));
@@ -325,70 +342,24 @@ public class SessionManager {
         int have = session.getFrameCount();
         int need = this.pluginConfig.getMinFrames();
         if (have < need) {
-            sender.sendMessage(this.plugin.getMessages().get("training.not-enough-frames")
+            sender.sendMessage(this.plugin.getMessages().get("analysis.not-enough-frames")
                     .replace("{have}", String.valueOf(have))
                     .replace("{need}", String.valueOf(need))
                     .replace("{player}", player.getName()));
             return;
         }
         String platform = getPlatform(player.getUniqueId());
-        sender.sendMessage(this.plugin.getMessages().get("training.analyzing")
+        sender.sendMessage(this.plugin.getMessages().get("analysis.analyzing")
                 .replace("{player}", player.getName())
                 .replace("{platform}", platform));
         analyzeSession(player.getName(), player.getUniqueId(),
                 session.getFrames(), platform, sender, false);
     }
 
-    public void forceUpload(Player player, boolean isCheater, CommandSender sender) {
-        if (!"java".equals(getPlatform(player.getUniqueId()))) {
-            sender.sendMessage(this.plugin.getMessages().get("java-only"));
-            return;
-        }
-        PlayerSession session = getOrCreate(player);
-        int have = session.getFrameCount();
-        if (have == 0) {
-            sender.sendMessage(this.plugin.getMessages().get("training.no-new-frames"));
-            return;
-        }
-        String platform = getPlatform(player.getUniqueId());
-        List<Frame> frames = session.drainFrames();
-        uploadSession(player.getName(), frames, isCheater, platform, sender);
-    }
-
-    public void markPlayer(UUID uuid, Boolean isCheater) {
-        PlayerSession session = this.sessions.get(uuid);
-        if (isCheater == null) {
-            if (session != null)
-                session.setMarkedAs(null);
-            this.recordMode.remove(uuid);
-            this.recordedFrameCounts.remove(uuid);
-        } else {
-            if (session != null)
-                session.setMarkedAs(isCheater);
-            this.recordMode.put(uuid, isCheater);
-            this.recordedFrameCounts.put(uuid, 0);
-        }
-    }
-
-    public void clearPlayerFrames(UUID uuid) {
-        PlayerSession session = this.sessions.get(uuid);
-        if (session != null)
-            session.clearFrames();
-    }
-
-    public int getFrameCount(UUID uuid) {
-        if (this.recordMode.containsKey(uuid))
-            return this.recordedFrameCounts.getOrDefault(uuid, 0);
-        PlayerSession session = this.sessions.get(uuid);
-        return (session != null) ? session.getFrameCount() : 0;
-    }
-
     public void flushAll() {
         if (this.tickTask != null)
             this.tickTask.cancel();
         this.sessions.clear();
-        this.recordMode.clear();
-        this.recordedFrameCounts.clear();
         this.platformCache.clear();
         this.suspicionHistory.clear();
         this.combatInFlight.clear();
@@ -403,14 +374,7 @@ public class SessionManager {
         List<String> result = new ArrayList<>();
         for (PlayerSession session : this.sessions.values()) {
             String label;
-            if (this.recordMode.containsKey(session.uuid)) {
-                label = "REC:" + (this.recordMode.get(session.uuid) ? "CHEATER" : "LEGIT");
-            } else if (session.getMarkedAs() != null) {
-                label = session.getMarkedAs() ? "MARKED:CHEATER" : "MARKED:LEGIT";
-            } else {
-                label = "MONITORING";
-            }
-
+            label = "MONITORING";
             String platform = this.platformCache.getOrDefault(session.uuid, "java");
             List<Double> history = this.suspicionHistory.getOrDefault(session.uuid, List.of());
             double avg = history.stream().mapToDouble(Double::doubleValue).average().orElse(0.0D);

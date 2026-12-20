@@ -9,6 +9,18 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21%2B-62b47a)](https://papermc.io/)
 [![License](https://img.shields.io/badge/license-source--available-22d3c5)](LICENSE)
 
+## SinusAC 1.4.1 · Combat 9.7
+
+[Скачать JAR](https://github.com/dtpsaa/SinusAC/releases/tag/v1.4.1) · [Панель](https://panel.sinusai.tech/dashboard) · [Сообщить об ошибке](https://github.com/dtpsaa/SinusAC/issues)
+
+| Проверка боя | Алерты в игре | Доставка кадров |
+| --- | --- | --- |
+| Плагин передаёт движения игрока по порядку и разделяет бои. | На совместимых серверах для KillAura и AimAssist предусмотрены отдельные поля. | При задержке ответа плагин передаёт до 120 последних кадров за запрос. |
+
+`[SinusAI] Player │ KillAura — │ AimAssist — │ VL 0/12`
+
+Прочерк означает, что отдельной оценки пока нет. VL показывает число сильных сигналов общей модели за последние 12 проверок боя. В режиме наблюдения Combat автоматические наказания отключены. При обновлении проверьте `checks.combat.observe-only`. Существующие файлы локализации можно сохранить.
+
 ## Версия 1.2.1
 
 - Удалена проверка Bedrock Aim. Combat и Fly пропускают игроков, которых Floodgate определил как Bedrock.

@@ -20,8 +20,8 @@ public class Messages {
     }
 
     public void load() {
-        this.plugin.saveResource("locale/en.yml", false);
-        this.plugin.saveResource("locale/ru.yml", false);
+        if (!new File(this.plugin.getDataFolder(), "locale/en.yml").isFile()) this.plugin.saveResource("locale/en.yml", false);
+        if (!new File(this.plugin.getDataFolder(), "locale/ru.yml").isFile()) this.plugin.saveResource("locale/ru.yml", false);
         String requested = this.plugin.getConfig().getString("locale", "en").trim().toLowerCase();
         this.locale = requested.equals("ru") ? "ru" : "en";
         if (!requested.equals("en") && !requested.equals("ru"))
@@ -30,6 +30,13 @@ public class Messages {
         File file = new File(this.plugin.getDataFolder(), "locale/" + this.locale + ".yml");
         this.fallback = YamlConfiguration.loadConfiguration(fallbackFile);
         this.cfg = YamlConfiguration.loadConfiguration(file);
+        try (var reader = new java.io.InputStreamReader(
+                java.util.Objects.requireNonNull(plugin.getResource("locale/" + this.locale + ".yml")),
+                java.nio.charset.StandardCharsets.UTF_8)) {
+            this.cfg.setDefaults(YamlConfiguration.loadConfiguration(reader));
+        } catch (java.io.IOException e) {
+            plugin.getLogger().warning("Failed to load bundled messages: " + e.getMessage());
+        }
     }
 
     public String get(String path) {
