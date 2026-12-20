@@ -71,7 +71,7 @@ analysis:
 java-only: "{prefix}&7Проверка доступна только для Java-игроков."
 
 assessment:
-  split97: "{prefix}&f{player} &8│ &7KillAura {ka} &8│ &7AimAssist {aa} &8│ &7VL &f{vl}&7/{limit}{marker}"
+  window: "{prefix}&f{player} &8│ &7Отрезок {score} &8│ &7VL &f{vl}&7/{limit}{marker}"
   compact: "{prefix}&f{player} &8│ &7Подозрение {score} &8│ &7VL &f{vl}&7/{limit}{marker}"
   low: "&a{percent}"
   medium: "&e{percent}"

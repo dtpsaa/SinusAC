@@ -19,22 +19,11 @@ final class CombatAlert {
         boolean validCount = recent >= 1 && recent <= CAPACITY && recent == Math.rint(recent)
                 && high >= 0 && high <= recent && high == Math.rint(high);
         boolean ready = validCount && recent >= 3 && index >= 0 && index <= 1;
-        String band = !ready ? "pending" : index >= .80 ? "high" : index >= .50 ? "medium" : "low";
-        String score = text.apply("assessment." + band)
-                .replace("{percent}", ready ? percent(index) : "—");
+        double window = number(data, "window_score");
+        boolean single = validCount && !ready && valid(window);
+        String score = typeScore(data, single ? "window_score" : "series", ready || single, text);
         boolean review = ready && "review".equals(data.get("state").getAsString());
-        var split = data.has("specialists97") && data.get("specialists97").isJsonObject()
-                ? data.getAsJsonObject("specialists97") : null;
-        if (split != null) {
-            String ka=typeScore(split,"killaura",ready,text);
-            String aa=typeScore(split,"aimassist",ready,text);
-            return text.apply("assessment.split97").replace("{player}",player)
-                .replace("{ka}",ka).replace("{aa}",aa)
-                .replace("{vl}",validCount ? Integer.toString((int)high) : "—")
-                .replace("{limit}",Integer.toString(CAPACITY))
-                .replace("{marker}",review ? text.apply("assessment.marker") : "");
-        }
-        return text.apply("assessment.compact")
+        return text.apply(single ? "assessment.window" : "assessment.compact")
                 .replace("{player}", player)
                 .replace("{score}", score)
                 .replace("{vl}", validCount ? Integer.toString((int) high) : "—")
@@ -42,9 +31,13 @@ final class CombatAlert {
                 .replace("{marker}", review ? text.apply("assessment.marker") : "");
     }
 
+    private static boolean valid(double value) {
+        return Double.isFinite(value) && value>=0 && value<=1;
+    }
+
     private static String typeScore(JsonObject head,String key,boolean ready,Function<String,String> text) {
         double value=number(head,key);
-        if (!ready || !(value>=0 && value<=1)) return text.apply("assessment.pending");
+        if (!ready || !valid(value)) return text.apply("assessment.pending");
         String band=value>=.8 ? "high" : value>=.5 ? "medium" : "low";
         return text.apply("assessment."+band).replace("{percent}",percent(value));
     }

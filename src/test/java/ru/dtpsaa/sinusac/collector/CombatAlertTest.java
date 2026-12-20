@@ -5,7 +5,7 @@ import com.google.gson.JsonParser;
 public final class CombatAlertTest {
     private static String message(String key) {
         return switch (key) {
-            case "assessment.split97" -> "KillAura {ka} | AimAssist {aa} | VL {vl}/{limit}{marker}";
+            case "assessment.window" -> "{player} | Window {score} | VL {vl}/{limit}{marker}";
             case "assessment.compact" -> "[SinusAI] {player} │ Подозрение {score} │ VL {vl}/{limit}{marker}";
             case "assessment.marker" -> " !";
             case "assessment.pending" -> "—";
@@ -37,14 +37,25 @@ public final class CombatAlertTest {
         d.addProperty("high", 0);
         d.addProperty("series", .99);
         d.addProperty("state","clear");
-        var fields = new com.google.gson.JsonObject();
-        d.add("specialists97",fields);
-        if (!CombatAlert.render("tester",d,CombatAlertTest::message).equals("KillAura — | AimAssist — | VL 0/12"))
-            throw new AssertionError("pending");
-        fields.addProperty("killaura", .59);
-        fields.addProperty("aimassist", .98);
-        if (!CombatAlert.render("tester",d,CombatAlertTest::message).equals("KillAura medium 59.0% | AimAssist high 98.0% | VL 0/12"))
-            throw new AssertionError("specialist fields");
-        System.out.println("PASS: legacy and dual alerts");
+        d.addProperty("recent",1);
+        d.addProperty("window_score",.721);
+        if (!CombatAlert.render("tester",d,CombatAlertTest::message).equals("tester | Window medium 72.1% | VL 0/12"))
+            throw new AssertionError("first window");
+        d.addProperty("recent",2);
+        d.add("series",com.google.gson.JsonNull.INSTANCE);
+        d.addProperty("window_score",.088);
+        if (!CombatAlert.render("tester",d,CombatAlertTest::message).contains("Window low 8.8%"))
+            throw new AssertionError("second window");
+        d.addProperty("recent",3);
+        d.addProperty("window_score",.863);
+        d.addProperty("series",.721);
+        d.addProperty("high",1);
+        if (!CombatAlert.render("tester",d,CombatAlertTest::message).equals("[SinusAI] tester │ Подозрение medium 72.1% │ VL 1/12"))
+            throw new AssertionError("series must take priority over a single window");
+        var legacy = JsonParser.parseString("{\"aimassist\":0.97,\"killaura\":0.88}");
+        d.add("specialists97", legacy);
+        if (!CombatAlert.render("tester",d,CombatAlertTest::message).equals("[SinusAI] tester │ Подозрение medium 72.1% │ VL 1/12"))
+            throw new AssertionError("legacy fields must not change the displayed score");
+        System.out.println("PASS: binary alerts, windows, VL and series");
     }
 }
